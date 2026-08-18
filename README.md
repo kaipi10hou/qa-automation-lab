@@ -1,6 +1,6 @@
 # QA Automation Lab
 
-로컬에서 시작한 UI 테스트를 **BDD 시나리오 병렬 실행**, **Docker 기반 원격 브라우저 실행**, **설정·Driver·화면 책임 분리**로 단계적으로 확장한 QA 자동화 학습 프로젝트입니다.
+로컬에서 시작한 UI 테스트를 **BDD 시나리오 병렬 실행**, **Docker 기반 원격 브라우저 실행**, **설정·Driver·화면·공통 준비/정리 책임 분리**로 단계적으로 확장한 QA 자동화 학습 프로젝트입니다.
 
 단순히 테스트를 통과시키는 데서 끝내지 않고, 테스트 시나리오의 재사용성, 실행 시간 단축을 위한 병렬화, 브라우저 실행 환경의 일관성을 차례로 고민하고 적용했습니다.
 
@@ -13,6 +13,7 @@
 - 실행 환경 설정을 테스트 로직과 분리해 로컬·Docker·CI 전환 기반 마련
 - 시나리오별 WebDriver 생성·조회·종료 정책을 한곳에서 관리
 - Page Object Model로 테스트 의도와 UI 구현 세부사항 분리
+- Cucumber Hooks로 모든 시나리오의 공통 준비·정리 자동화
 
 ## 기술 스택
 
@@ -90,6 +91,8 @@ Step Definition은 브라우저가 어디에서 어떻게 만들어지는지 알
 
 ### 6. Page Object Model 적용
 
+`43df2c8` · `learn: separate ui interactions with page object model`
+
 - 검색 페이지의 URL, Element Locator, Selenium 조작을 `SearchPage`로 이동
 - Step Definition에서 `By`, `WebElement`, `WebDriver` 의존성 제거
 - `search()`, `getResultText()`, `getTitle()`처럼 화면 행동과 상태를 의미 있는 메서드로 표현
@@ -98,24 +101,39 @@ Step Definition은 브라우저가 어디에서 어떻게 만들어지는지 알
 
 UI의 ID나 조작 방식이 바뀌면 Page Object만 수정하도록 변경해, **테스트의 의도와 화면 구현 세부사항을 분리**했습니다.
 
+### 7. Cucumber Hooks로 공통 준비·정리 분리
+
+- `@Before`에서 시나리오별 WebDriver를 자동 생성
+- `@After`에서 성공·실패 여부와 관계없이 WebDriver 종료
+- 시나리오명, 실행 스레드, 최종 상태를 공통 로그로 출력
+- Runner의 glue 범위를 공통 루트 패키지로 확장해 Steps와 Hooks 함께 탐색
+- `SearchSteps`에서 DriverManager, Driver 생성, 실행 로그, 종료 코드 제거
+- `TestHooks`, `SearchPage`가 PicoContainer의 시나리오별 DriverManager를 공유
+- 기존 4개 시나리오를 병렬 실행해 Driver 격리와 Hook 실행 순서 검증
+
+모든 시나리오에 반복되는 환경 준비와 자원 정리를 Hook으로 옮겨, **Step Definition은 테스트 행동과 검증에만 집중**하도록 개선했습니다.
+
 ## 실행 구조
 
 ```mermaid
 flowchart LR
     A[Maven Test] --> B[JUnit Platform]
     B --> C[Cucumber Scenarios]
-    C -->|4개 병렬 실행| D[Step Definitions]
+    C -->|4개 병렬 실행| K[TestHooks @Before]
+    K -->|Driver 생성| I[DriverManager]
+    K --> D[Step Definitions]
+    D --> J[SearchPage]
+    D --> L[TestHooks @After]
+    L -->|Driver 종료| I
     G[test.properties] --> H[TestConfig]
     H --> I[DriverManager]
     H --> J[SearchPage]
-    D --> I
-    D --> J
     I -->|RemoteWebDriver| E[Docker Selenium]
     J -->|UI 조작 및 상태 조회| E
     E -->|Chrome 접속\nhost.docker.internal:8080| F[Local Search Page]
 ```
 
-각 시나리오는 PicoContainer가 생성한 별도의 DriverManager와 브라우저 세션을 사용하며, 실행이 끝나면 `@After` Hook이 해당 세션을 종료합니다.
+각 시나리오는 PicoContainer가 생성한 별도의 DriverManager와 브라우저 세션을 사용합니다. `@Before` Hook이 세션을 만들고 `@After` Hook이 결과와 관계없이 해당 세션을 종료합니다.
 
 ## 테스트 시나리오
 
@@ -198,6 +216,8 @@ qa-automation-lab/
     │   ├── driver/
     │   │   ├── DriverManager.java
     │   │   └── DriverManagerTest.java
+    │   ├── hooks/
+    │   │   └── TestHooks.java
     │   ├── pages/
     │   │   └── SearchPage.java
     │   ├── runner/RunCucumberTest.java
@@ -221,6 +241,7 @@ qa-automation-lab/
 - Driver 생성·조회·종료 정책을 중앙화하고 시나리오별 상태를 격리하는 방법
 - PicoContainer 생성자 주입으로 Cucumber 객체 사이의 의존성을 연결하는 방법
 - Page Object로 Locator와 UI 조작을 캡슐화해 변경 영향을 줄이는 방법
+- Cucumber Hooks로 공통 준비·정리를 모든 시나리오에 일관되게 적용하는 방법
 - 작은 단위의 커밋으로 자동화 구조의 변화를 기록하는 방법
 
 ## 다음 개선 계획

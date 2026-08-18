@@ -1,6 +1,7 @@
 package com.qaautomation.pages;
 
 import com.qaautomation.config.TestConfig;
+import com.qaautomation.driver.DriverManager;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
@@ -15,17 +16,18 @@ public final class SearchPage {
     private static final By SEARCH_BUTTON = By.id("searchButton");
     private static final By SEARCH_RESULT = By.id("result");
 
-    private final WebDriver driver;
+    private final DriverManager driverManager;
 
-    public SearchPage(WebDriver driver) {
-        this.driver = Objects.requireNonNull(driver);
+    public SearchPage(DriverManager driverManager) {
+        this.driverManager = Objects.requireNonNull(driverManager);
     }
 
     public void open() {
-        driver.get(searchPageUrl());
+        driver().get(searchPageUrl());
     }
 
     public void search(String keyword) {
+        WebDriver driver = driver();
         WebElement searchInput = driver.findElement(SEARCH_INPUT);
         WebElement searchButton = driver.findElement(SEARCH_BUTTON);
 
@@ -35,11 +37,15 @@ public final class SearchPage {
     }
 
     public String getResultText() {
-        return driver.findElement(SEARCH_RESULT).getText();
+        return driver().findElement(SEARCH_RESULT).getText();
     }
 
     public String getTitle() {
-        return driver.getTitle();
+        return driver().getTitle();
+    }
+
+    private WebDriver driver() {
+        return driverManager.getDriver();
     }
 
     private String searchPageUrl() {
