@@ -1,21 +1,17 @@
 # QA Automation Lab
 
-로컬에서 시작한 UI 테스트를 **BDD 시나리오 병렬 실행**, **Docker 기반 원격 브라우저 실행**, **책임 분리**, **실패 증적**, **Compose 실행 환경**으로 단계적으로 확장한 QA 자동화 학습 프로젝트입니다.
+QA 자동화 직군 지원을 준비하면서, 지원 요건에서 부족한 경험을 직접 구현해 보기 위해 만든 학습 프로젝트입니다.
 
-단순히 테스트를 통과시키는 데서 끝내지 않고, 테스트 시나리오의 재사용성, 실행 시간 단축을 위한 병렬화, 브라우저 실행 환경의 일관성을 차례로 고민하고 적용했습니다.
+Cucumber와 Selenium을 이용한 기본 UI 테스트에서 시작해 병렬 실행, `RemoteWebDriver`, 테스트 구조 분리, 실패 증적, Docker Compose 환경까지 하나씩 추가했습니다. 완성된 프레임워크를 만드는 것보다, 각 기능이 왜 필요한지 직접 적용하면서 QA 자동화의 실행 구조를 이해하는 것을 목표로 했습니다.
 
-## 프로젝트 목표
+## 실습 내용
 
-- Gherkin으로 비개발자도 읽을 수 있는 테스트 시나리오 작성
-- Cucumber Step Definition과 Selenium을 연결해 실제 브라우저 동작 검증
-- JUnit Platform에서 여러 Cucumber 시나리오 병렬 실행
-- Docker Selenium과 `RemoteWebDriver`를 활용해 테스트 코드와 브라우저 환경 분리
-- 실행 환경 설정을 테스트 로직과 분리해 로컬·Docker·CI 전환 기반 마련
-- 시나리오별 WebDriver 생성·조회·종료 정책을 한곳에서 관리
-- Page Object Model로 테스트 의도와 UI 구현 세부사항 분리
-- Cucumber Hooks로 모든 시나리오의 공통 준비·정리 자동화
-- 실패 Screenshot과 HTML·JSON Report로 테스트 결과 추적
-- Docker Compose로 Selenium과 테스트 페이지 실행 환경 표준화
+- Cucumber + Selenium 기반 BDD UI 테스트
+- JUnit Platform 기반 시나리오 병렬 실행
+- Docker Selenium + `RemoteWebDriver` 원격 브라우저 실행
+- 설정, WebDriver 생명주기, Page Object, Hooks 책임 분리
+- 실패 Screenshot 및 Cucumber HTML·JSON Report 생성
+- Docker Compose 기반 테스트 실행 환경 구성
 
 ## 기술 스택
 
@@ -30,7 +26,7 @@
 | Container Orchestration | Docker Compose | Selenium과 테스트 페이지의 실행·상태 관리 |
 | Reporting | Cucumber HTML·JSON | 실행 결과와 실패 Screenshot 확인 |
 
-## 학습 및 개선 과정
+## 진행 과정
 
 ### 1. 로컬 HTML로 첫 Cucumber 테스트 구현
 
@@ -42,7 +38,7 @@
 - 검색 결과 페이지의 제목을 assertion으로 검증
 - `@After` Hook에서 브라우저를 종료해 테스트 간 자원 정리
 
-이 단계에서 **Feature → Step Definition → 브라우저 조작 → 검증**으로 이어지는 BDD UI 테스트의 기본 실행 흐름을 구축했습니다.
+`Feature → Step Definition → 브라우저 조작 → 검증`으로 이어지는 BDD UI 테스트의 기본 실행 흐름을 구축했습니다.
 
 ### 2. Cucumber 시나리오 병렬 실행
 
@@ -55,7 +51,7 @@
 - 실행 로그에 스레드 이름을 출력해 병렬 실행 여부를 관찰
 - 각 시나리오가 독립된 WebDriver 인스턴스를 갖도록 구성해 상태 공유 방지
 
-병렬화 과정에서는 단순히 설정만 켜는 것이 아니라, **테스트 간 격리와 WebDriver 생명주기 관리가 병렬 실행의 전제**임을 확인했습니다.
+병렬화 과정에서는 설정뿐 아니라 **테스트 간 격리와 WebDriver 생명주기 관리가 병렬 실행의 전제**임을 확인했습니다.
 
 ### 3. Docker Selenium으로 브라우저 실행 환경 분리
 
@@ -66,7 +62,7 @@
 - Docker 컨테이너의 Chrome은 `host.docker.internal:8080`을 통해 호스트의 테스트 페이지에 접근
 - 시나리오별 원격 브라우저 세션 생성 및 종료 유지
 
-이를 통해 개발 PC의 브라우저 드라이버에 직접 의존하던 구조를 분리하고, **재현 가능한 브라우저 실행 환경으로 확장하는 원리**를 학습했습니다.
+개발 PC의 브라우저 드라이버에 직접 의존하던 구조를 분리하고, **재현 가능한 브라우저 실행 환경으로 확장하는 원리**를 학습했습니다.
 
 ### 4. 테스트 환경 설정 분리
 
@@ -85,13 +81,13 @@
 `62487da` · `learn: centralize webdriver lifecycle with driver manager`
 
 - `RemoteWebDriver` 생성과 브라우저 옵션 결정을 `DriverManager`로 이동
-- Cucumber PicoContainer의 생성자 주입으로 Step과 DriverManager 연결
-- 시나리오마다 독립된 DriverManager와 WebDriver를 사용해 병렬 실행 격리 유지
+- Cucumber PicoContainer의 생성자 주입으로 Step과 `DriverManager` 연결
+- 시나리오마다 독립된 `DriverManager`와 WebDriver를 사용해 병렬 실행 격리 유지
 - Driver 생성 전 접근과 중복 생성을 명시적인 예외로 방어
 - 종료 시 내부 참조를 먼저 제거해 다음 상태가 남지 않도록 처리
 - Driver 조회·종료 생명주기를 단위 테스트로 검증
 
-Step Definition은 브라우저가 어디에서 어떻게 만들어지는지 알 필요 없이 테스트 행동에 집중하고, **Driver 생성 정책과 생명주기 관리 책임은 DriverManager가 전담**하도록 개선했습니다.
+Step Definition은 브라우저 생성 방식에서 분리하고, **Driver 생성 정책과 생명주기 관리 책임은 `DriverManager`가 전담**하도록 개선했습니다.
 
 ### 6. Page Object Model 적용
 
@@ -113,8 +109,8 @@ UI의 ID나 조작 방식이 바뀌면 Page Object만 수정하도록 변경해,
 - `@After`에서 성공·실패 여부와 관계없이 WebDriver 종료
 - 시나리오명, 실행 스레드, 최종 상태를 공통 로그로 출력
 - Runner의 glue 범위를 공통 루트 패키지로 확장해 Steps와 Hooks 함께 탐색
-- `SearchSteps`에서 DriverManager, Driver 생성, 실행 로그, 종료 코드 제거
-- `TestHooks`, `SearchPage`가 PicoContainer의 시나리오별 DriverManager를 공유
+- `SearchSteps`에서 `DriverManager`, Driver 생성, 실행 로그, 종료 코드 제거
+- `TestHooks`, `SearchPage`가 PicoContainer의 시나리오별 `DriverManager`를 공유
 - 기존 4개 시나리오를 병렬 실행해 Driver 격리와 Hook 실행 순서 검증
 
 모든 시나리오에 반복되는 환경 준비와 자원 정리를 Hook으로 옮겨, **Step Definition은 테스트 행동과 검증에만 집중**하도록 개선했습니다.
@@ -134,6 +130,8 @@ UI의 ID나 조작 방식이 바뀌면 Page Object만 수정하도록 변경해,
 CI처럼 브라우저를 직접 볼 수 없는 환경에서도 실패 당시 화면과 Step 오류를 함께 확인할 수 있어, **테스트 실패 원인을 추적할 수 있는 증적 체계**를 마련했습니다.
 
 ### 9. Docker Compose로 실행 환경 표준화
+
+`a1eef36` · `learn: standardize test infrastructure with docker compose`
 
 - Selenium과 Nginx 테스트 페이지 서버를 `compose.yaml`로 통합
 - 두 이미지의 digest를 고정해 같은 컨테이너 이미지 재사용
@@ -162,16 +160,16 @@ flowchart LR
     M --> N[PNG + Report 첨부]
     L -->|Driver 종료| I
     G[test.properties] --> H[TestConfig]
-    H --> I[DriverManager]
-    H --> J[SearchPage]
+    H --> I
+    H --> J
     I -->|RemoteWebDriver| E[Docker Selenium]
     J -->|UI 조작 및 상태 조회| E
     O[Docker Compose] --> E
     O --> F[Nginx Test Page]
-    E -->|Chrome 접속\nhttp://test-page| F
+    E -->|Chrome 접속<br/>http://test-page| F
 ```
 
-각 시나리오는 PicoContainer가 생성한 별도의 DriverManager와 브라우저 세션을 사용합니다. `@Before` Hook이 세션을 만들고 `@After` Hook이 결과와 관계없이 해당 세션을 종료합니다.
+각 시나리오는 PicoContainer가 생성한 별도의 `DriverManager`와 브라우저 세션을 사용합니다. `@Before` Hook이 세션을 만들고 `@After` Hook이 결과와 관계없이 해당 세션을 종료합니다.
 
 ## 테스트 시나리오
 
@@ -193,6 +191,16 @@ Scenario: Selenium 검색
 
 1. 화면의 검색 결과가 `{검색어} 검색 결과`인지
 2. 브라우저 제목이 `{검색어} - 검색 결과`인지
+
+## 검증 결과
+
+| 검증 범위 | 확인 결과 |
+| --- | --- |
+| 병렬 E2E | Cucumber 검색 시나리오 4개 병렬 통과 |
+| 단위 테스트 | 설정 2개, Driver 생명주기 4개, Screenshot 2개 통과 |
+| 전체 테스트 | E2E와 단위 테스트를 합쳐 총 12개 통과 |
+| 실패 증적 | 임시 실패 시나리오로 PNG 저장과 HTML Report 첨부 확인 |
+| Compose 환경 | Selenium·테스트 페이지 Healthcheck와 최대 세션 4개 확인 |
 
 ## 실행 방법
 
@@ -279,38 +287,31 @@ qa-automation-lab/
     │   │   └── TestHooks.java
     │   ├── pages/
     │   │   └── SearchPage.java
-    │   ├── runner/RunCucumberTest.java
-    │   ├── steps/SearchSteps.java
+    │   ├── runner/
+    │   │   └── RunCucumberTest.java
+    │   ├── steps/
+    │   │   └── SearchSteps.java
     │   └── utils/
     │       ├── ScreenshotUtil.java
     │       └── ScreenshotUtilTest.java
     └── resources/
-        ├── config/test.properties
-        ├── features/search.feature
-        ├── junit-platform.properties
-        └── test-pages/search.html
+        ├── config/
+        │   └── test.properties
+        ├── features/
+        │   └── search.feature
+        ├── test-pages/
+        │   └── search.html
+        └── junit-platform.properties
 ```
 
-## 이 프로젝트에서 익힌 점
+## 실습을 통해 확인한 내용
 
-- 요구사항을 Gherkin 시나리오로 표현하고 Java 코드와 연결하는 방법
-- 반복되는 테스트 단계를 파라미터화해 재사용성을 높이는 방법
-- 화면 결과와 브라우저 상태를 함께 검증해 테스트 신뢰도를 높이는 방법
-- 병렬 테스트에서 공유 상태를 피하고 시나리오별 자원을 독립적으로 관리하는 방법
-- 로컬 WebDriver와 RemoteWebDriver의 차이 및 Selenium 원격 세션 생성 흐름
-- 호스트와 Docker 컨테이너 사이의 네트워크 경로를 구성하는 방법
-- 설정 파일과 시스템 프로퍼티 우선순위를 이용해 환경별 실행값을 관리하는 방법
-- Driver 생성·조회·종료 정책을 중앙화하고 시나리오별 상태를 격리하는 방법
-- PicoContainer 생성자 주입으로 Cucumber 객체 사이의 의존성을 연결하는 방법
-- Page Object로 Locator와 UI 조작을 캡슐화해 변경 영향을 줄이는 방법
-- Cucumber Hooks로 공통 준비·정리를 모든 시나리오에 일관되게 적용하는 방법
-- 실패 Screenshot을 파일과 Report에 남기고 병렬 실행 증적을 분리하는 방법
-- Cucumber HTML·JSON Report로 실행 결과를 사람이 읽는 형태와 기계가 처리하는 형태로 관리하는 방법
-- Docker Compose 서비스 DNS, Healthcheck, 볼륨으로 테스트 인프라를 선언하는 방법
-- 애플리케이션 설정 변경 없이 실행 시점의 URL만 재정의해 환경을 전환하는 방법
-- 작은 단위의 커밋으로 자동화 구조의 변화를 기록하는 방법
+병렬 UI 테스트에서는 병렬 실행 옵션 자체보다 시나리오별 Driver 격리, 공통 준비·정리, 실패 시 자원 회수가 더 중요했습니다. 설정, Driver, Page Object, Hooks로 책임을 나누면서 각 코드가 왜 존재하는지 설명할 수 있는 구조를 만들었습니다.
 
-## 다음 개선 계획
+Docker Compose를 적용하면서는 테스트 코드뿐 아니라 브라우저, 테스트 페이지, 네트워크, 준비 상태까지 함께 관리해야 실행 환경을 재현할 수 있다는 점을 확인했습니다. 또한 실패 Screenshot과 Report를 남겨, 테스트 실행뿐 아니라 실패 분석까지 자동화 범위에 포함했습니다.
+
+## 다음 실습
 
 - 태그 기반 테스트 분류와 선택 실행 지원
-- CI 파이프라인에서 병렬 UI 테스트 자동 실행 및 결과 리포트 보관
+- CI 파이프라인에서 병렬 UI 테스트 자동 실행
+- 실패 Screenshot과 Cucumber Report를 CI 결과물로 보관
