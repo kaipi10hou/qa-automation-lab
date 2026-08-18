@@ -1,6 +1,6 @@
 # QA Automation Lab
 
-로컬에서 시작한 UI 테스트를 **BDD 시나리오 병렬 실행**, **Docker 기반 원격 브라우저 실행**, **책임 분리**, **실패 증적과 결과 리포트**로 단계적으로 확장한 QA 자동화 학습 프로젝트입니다.
+로컬에서 시작한 UI 테스트를 **BDD 시나리오 병렬 실행**, **Docker 기반 원격 브라우저 실행**, **책임 분리**, **실패 증적**, **Compose 실행 환경**으로 단계적으로 확장한 QA 자동화 학습 프로젝트입니다.
 
 단순히 테스트를 통과시키는 데서 끝내지 않고, 테스트 시나리오의 재사용성, 실행 시간 단축을 위한 병렬화, 브라우저 실행 환경의 일관성을 차례로 고민하고 적용했습니다.
 
@@ -15,6 +15,7 @@
 - Page Object Model로 테스트 의도와 UI 구현 세부사항 분리
 - Cucumber Hooks로 모든 시나리오의 공통 준비·정리 자동화
 - 실패 Screenshot과 HTML·JSON Report로 테스트 결과 추적
+- Docker Compose로 Selenium과 테스트 페이지 실행 환경 표준화
 
 ## 기술 스택
 
@@ -26,6 +27,7 @@
 | Browser Automation | Selenium 4 | 검색 입력, 클릭, 결과와 문서 제목 검증 |
 | Build | Maven | 의존성 및 테스트 실행 관리 |
 | Test Environment | Docker Selenium | Chrome 브라우저를 컨테이너 환경에서 원격 실행 |
+| Container Orchestration | Docker Compose | Selenium과 테스트 페이지의 실행·상태 관리 |
 | Reporting | Cucumber HTML·JSON | 실행 결과와 실패 Screenshot 확인 |
 
 ## 학습 및 개선 과정
@@ -119,6 +121,8 @@ UI의 ID나 조작 방식이 바뀌면 Page Object만 수정하도록 변경해,
 
 ### 8. 실패 Screenshot 및 Cucumber Report 구축
 
+`f0ab423` · `learn: capture failure screenshots and generate cucumber reports`
+
 - 실패한 시나리오에서만 브라우저 Screenshot을 PNG 파일로 저장
 - Screenshot을 Cucumber Scenario에 첨부해 HTML Report에서도 확인 가능
 - 시나리오명, 밀리초 시각, UUID를 조합해 병렬 실행 중 파일명 충돌 방지
@@ -128,6 +132,20 @@ UI의 ID나 조작 방식이 바뀌면 Page Object만 수정하도록 변경해,
 - 임시 실패 시나리오를 실행해 PNG 저장, Report 첨부, 실패 후 Driver 종료까지 확인
 
 CI처럼 브라우저를 직접 볼 수 없는 환경에서도 실패 당시 화면과 Step 오류를 함께 확인할 수 있어, **테스트 실패 원인을 추적할 수 있는 증적 체계**를 마련했습니다.
+
+### 9. Docker Compose로 실행 환경 표준화
+
+- Selenium과 Nginx 테스트 페이지 서버를 `compose.yaml`로 통합
+- 두 이미지의 digest를 고정해 같은 컨테이너 이미지 재사용
+- Healthcheck와 `docker compose up --wait`로 준비 완료 후 테스트 실행
+- Compose 내부 DNS인 `test-page`로 브라우저와 테스트 페이지 연결
+- Selenium 최대 세션을 병렬도와 같은 4개로 설정
+- 테스트 페이지 소스를 Nginx 컨테이너에 읽기 전용으로 마운트
+- 환경변수로 4444, 8080, 7900 호스트 포트를 변경할 수 있게 구성
+- Config 단위 테스트가 실행 시 URL 재정의 값을 저장·복원하도록 격리
+- 기존 수동 환경과 다른 포트로 Compose를 기동해 병렬 E2E와 서비스 상태 검증
+
+브라우저와 테스트 페이지를 각각 수동 실행하던 절차를 선언형 구성으로 바꿔, **로컬과 CI에서 동일한 테스트 인프라를 재현할 기반**을 마련했습니다.
 
 ## 실행 구조
 
@@ -148,7 +166,9 @@ flowchart LR
     H --> J[SearchPage]
     I -->|RemoteWebDriver| E[Docker Selenium]
     J -->|UI 조작 및 상태 조회| E
-    E -->|Chrome 접속\nhost.docker.internal:8080| F[Local Search Page]
+    O[Docker Compose] --> E
+    O --> F[Nginx Test Page]
+    E -->|Chrome 접속\nhttp://test-page| F
 ```
 
 각 시나리오는 PicoContainer가 생성한 별도의 DriverManager와 브라우저 세션을 사용합니다. `@Before` Hook이 세션을 만들고 `@After` Hook이 결과와 관계없이 해당 세션을 종료합니다.
@@ -182,43 +202,51 @@ Scenario: Selenium 검색
 - Maven
 - Docker
 
-### 1. Selenium Chrome 컨테이너 실행
+### 1. 테스트 인프라 실행
 
-병렬도 4에 맞춰 최대 세션 수를 지정합니다.
+프로젝트 루트에서 Selenium과 테스트 페이지를 함께 실행합니다.
 
 ```bash
-docker run --rm \
-  --name selenium-chrome \
-  -p 4444:4444 \
-  --shm-size="2g" \
-  -e SE_NODE_MAX_SESSIONS=4 \
-  -e SE_NODE_OVERRIDE_MAX_SESSIONS=true \
-  selenium/standalone-chrome
+docker compose up -d --wait
 ```
 
-### 2. 테스트 페이지 서버 실행
+실행 후 다음 주소에서 상태를 확인할 수 있습니다.
 
-프로젝트 루트에서 별도 터미널을 열어 실행합니다.
+- Selenium Grid: `http://localhost:4444`
+- Chrome noVNC: `http://localhost:7900`
+- 테스트 페이지: `http://localhost:8080/search.html`
+
+### 2. 테스트 실행
+
+Docker 내부의 Chrome이 Compose 서비스명으로 테스트 페이지에 접근하도록 `base.url`을 덮어씁니다.
 
 ```bash
-python3 -m http.server 8080 \
-  --directory src/test/resources/test-pages
-```
-
-### 3. 테스트 실행
-
-```bash
-mvn test
+mvn test -Dbase.url=http://test-page
 ```
 
 실행 로그의 `START`, `END`, 스레드 이름으로 각 시나리오의 병렬 실행을 확인할 수 있습니다.
 
-다른 환경에서는 소스 코드를 수정하지 않고 실행 시 설정을 덮어쓸 수 있습니다.
+### 3. 테스트 인프라 종료
+
+```bash
+docker compose down
+```
+
+기본 포트를 이미 사용 중이라면 호스트에 공개되는 포트만 변경할 수 있습니다.
+
+```bash
+TEST_PAGE_PORT=8081 \
+SELENIUM_PORT=4445 \
+NOVNC_PORT=7901 \
+docker compose up -d --wait
+```
+
+이 경우 테스트 코드가 접속하는 Selenium 주소도 함께 변경합니다.
 
 ```bash
 mvn test \
-  -Dselenium.url=http://selenium-grid:4444 \
-  -Dbase.url=http://test-app:8080
+  -Dselenium.url=http://localhost:4445 \
+  -Dbase.url=http://test-page
 ```
 
 ### 실행 결과 확인
@@ -237,6 +265,7 @@ Screenshot 파일은 시나리오명과 고유 식별자를 포함하므로 병�
 
 ```text
 qa-automation-lab/
+├── compose.yaml
 ├── pom.xml
 └── src/test/
     ├── java/com/qaautomation/
@@ -277,10 +306,11 @@ qa-automation-lab/
 - Cucumber Hooks로 공통 준비·정리를 모든 시나리오에 일관되게 적용하는 방법
 - 실패 Screenshot을 파일과 Report에 남기고 병렬 실행 증적을 분리하는 방법
 - Cucumber HTML·JSON Report로 실행 결과를 사람이 읽는 형태와 기계가 처리하는 형태로 관리하는 방법
+- Docker Compose 서비스 DNS, Healthcheck, 볼륨으로 테스트 인프라를 선언하는 방법
+- 애플리케이션 설정 변경 없이 실행 시점의 URL만 재정의해 환경을 전환하는 방법
 - 작은 단위의 커밋으로 자동화 구조의 변화를 기록하는 방법
 
 ## 다음 개선 계획
 
-- Docker Compose로 Selenium과 테스트 페이지 실행 절차 통합
 - 태그 기반 테스트 분류와 선택 실행 지원
 - CI 파이프라인에서 병렬 UI 테스트 자동 실행 및 결과 리포트 보관
