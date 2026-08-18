@@ -1,23 +1,20 @@
 package com.qaautomation.steps;
 
-import com.qaautomation.config.TestConfig;
 import com.qaautomation.driver.DriverManager;
+import com.qaautomation.pages.SearchPage;
 import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-import org.openqa.selenium.By;
-import org.openqa.selenium.WebDriver;
-import org.openqa.selenium.WebElement;
 
 import java.net.MalformedURLException;
-import java.net.URI;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class SearchSteps {
 
     private final DriverManager driverManager;
+    private SearchPage searchPage;
 
     public SearchSteps(DriverManager driverManager) {
         this.driverManager = driverManager;
@@ -30,41 +27,26 @@ public class SearchSteps {
                 "START | " + Thread.currentThread().getName()
         );
 
-        WebDriver driver = driverManager.createDriver();
-        driver.get(searchPageUrl());
+        searchPage = new SearchPage(driverManager.createDriver());
+        searchPage.open();
     }
 
     @When("사용자가 검색어 {string}을 입력한다")
     public void search(String keyword) {
-
-        WebDriver driver = driverManager.getDriver();
-
-        WebElement searchInput =
-                driver.findElement(By.id("searchInput"));
-
-        WebElement searchButton =
-                driver.findElement(By.id("searchButton"));
-
-        searchInput.sendKeys(keyword);
-        searchButton.click();
+        getSearchPage().search(keyword);
     }
 
     @Then("{string} 검색 결과가 표시된다")
     public void verifySearchResult(String keyword) {
 
-        WebDriver driver = driverManager.getDriver();
-
-        WebElement result =
-                driver.findElement(By.id("result"));
-
         assertEquals(
                 keyword + " 검색 결과",
-                result.getText()
+                getSearchPage().getResultText()
         );
 
         assertEquals(
                 keyword + " - 검색 결과",
-                driver.getTitle()
+                getSearchPage().getTitle()
         );
     }
 
@@ -78,14 +60,13 @@ public class SearchSteps {
         driverManager.quitDriver();
     }
 
-    private String searchPageUrl() {
-        String baseUrl = TestConfig.getBaseUrl();
-        String normalizedBaseUrl = baseUrl.endsWith("/")
-                ? baseUrl
-                : baseUrl + "/";
+    private SearchPage getSearchPage() {
+        if (searchPage == null) {
+            throw new IllegalStateException(
+                    "검색 페이지가 열리지 않았습니다. Given 단계를 먼저 실행하세요."
+            );
+        }
 
-        return URI.create(normalizedBaseUrl)
-                .resolve("search.html")
-                .toString();
+        return searchPage;
     }
 }

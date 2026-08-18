@@ -1,6 +1,6 @@
 # QA Automation Lab
 
-로컬에서 시작한 UI 테스트를 **BDD 시나리오 병렬 실행**, **Docker 기반 원격 브라우저 실행**, **설정과 Driver 생명주기 분리**로 단계적으로 확장한 QA 자동화 학습 프로젝트입니다.
+로컬에서 시작한 UI 테스트를 **BDD 시나리오 병렬 실행**, **Docker 기반 원격 브라우저 실행**, **설정·Driver·화면 책임 분리**로 단계적으로 확장한 QA 자동화 학습 프로젝트입니다.
 
 단순히 테스트를 통과시키는 데서 끝내지 않고, 테스트 시나리오의 재사용성, 실행 시간 단축을 위한 병렬화, 브라우저 실행 환경의 일관성을 차례로 고민하고 적용했습니다.
 
@@ -12,6 +12,7 @@
 - Docker Selenium과 `RemoteWebDriver`를 활용해 테스트 코드와 브라우저 환경 분리
 - 실행 환경 설정을 테스트 로직과 분리해 로컬·Docker·CI 전환 기반 마련
 - 시나리오별 WebDriver 생성·조회·종료 정책을 한곳에서 관리
+- Page Object Model로 테스트 의도와 UI 구현 세부사항 분리
 
 ## 기술 스택
 
@@ -76,6 +77,8 @@
 
 ### 5. DriverManager로 브라우저 생명주기 분리
 
+`62487da` · `learn: centralize webdriver lifecycle with driver manager`
+
 - `RemoteWebDriver` 생성과 브라우저 옵션 결정을 `DriverManager`로 이동
 - Cucumber PicoContainer의 생성자 주입으로 Step과 DriverManager 연결
 - 시나리오마다 독립된 DriverManager와 WebDriver를 사용해 병렬 실행 격리 유지
@@ -84,6 +87,16 @@
 - Driver 조회·종료 생명주기를 단위 테스트로 검증
 
 Step Definition은 브라우저가 어디에서 어떻게 만들어지는지 알 필요 없이 테스트 행동에 집중하고, **Driver 생성 정책과 생명주기 관리 책임은 DriverManager가 전담**하도록 개선했습니다.
+
+### 6. Page Object Model 적용
+
+- 검색 페이지의 URL, Element Locator, Selenium 조작을 `SearchPage`로 이동
+- Step Definition에서 `By`, `WebElement`, `WebDriver` 의존성 제거
+- `search()`, `getResultText()`, `getTitle()`처럼 화면 행동과 상태를 의미 있는 메서드로 표현
+- 검증 assertion은 Step에 유지해 화면 조작과 테스트 기대 결과의 책임 구분
+- 기존 병렬 Cucumber 시나리오로 리팩터링 전후 동작이 동일함을 회귀 검증
+
+UI의 ID나 조작 방식이 바뀌면 Page Object만 수정하도록 변경해, **테스트의 의도와 화면 구현 세부사항을 분리**했습니다.
 
 ## 실행 구조
 
@@ -94,8 +107,11 @@ flowchart LR
     C -->|4개 병렬 실행| D[Step Definitions]
     G[test.properties] --> H[TestConfig]
     H --> I[DriverManager]
+    H --> J[SearchPage]
     D --> I
+    D --> J
     I -->|RemoteWebDriver| E[Docker Selenium]
+    J -->|UI 조작 및 상태 조회| E
     E -->|Chrome 접속\nhost.docker.internal:8080| F[Local Search Page]
 ```
 
@@ -182,6 +198,8 @@ qa-automation-lab/
     │   ├── driver/
     │   │   ├── DriverManager.java
     │   │   └── DriverManagerTest.java
+    │   ├── pages/
+    │   │   └── SearchPage.java
     │   ├── runner/RunCucumberTest.java
     │   └── steps/SearchSteps.java
     └── resources/
@@ -202,11 +220,11 @@ qa-automation-lab/
 - 설정 파일과 시스템 프로퍼티 우선순위를 이용해 환경별 실행값을 관리하는 방법
 - Driver 생성·조회·종료 정책을 중앙화하고 시나리오별 상태를 격리하는 방법
 - PicoContainer 생성자 주입으로 Cucumber 객체 사이의 의존성을 연결하는 방법
+- Page Object로 Locator와 UI 조작을 캡슐화해 변경 영향을 줄이는 방법
 - 작은 단위의 커밋으로 자동화 구조의 변화를 기록하는 방법
 
 ## 다음 개선 계획
 
-- Page Object Model을 적용해 UI 탐색 로직과 테스트 의도 분리
 - 실패 시 스크린샷과 실행 로그를 자동으로 수집하는 Hook 추가
 - Docker Compose로 Selenium과 테스트 페이지 실행 절차 통합
 - 태그 기반 테스트 분류와 선택 실행 지원
