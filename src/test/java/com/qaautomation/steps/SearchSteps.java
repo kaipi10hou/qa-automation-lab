@@ -8,9 +8,11 @@ import io.cucumber.java.en.When;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
-import org.openqa.selenium.chrome.ChromeDriver;
+import org.openqa.selenium.chrome.ChromeOptions;
+import org.openqa.selenium.remote.RemoteWebDriver;
 
-import java.nio.file.Path;
+import java.net.MalformedURLException;
+import java.net.URI;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -19,28 +21,25 @@ public class SearchSteps {
     private WebDriver driver;
 
     @Given("사용자가 검색 페이지에 접속한다")
-    public void openSearchPage() {
+    public void openSearchPage() throws MalformedURLException {
+
         System.out.println(
-
-                "START | " +
-
-                        Thread.currentThread().getName()
-
+                "START | " + Thread.currentThread().getName()
         );
-        driver = new ChromeDriver();
 
-        Path path = Path.of(
-                "src",
-                "test",
-                "resources",
-                "test-pages",
-                "search.html"
-        ).toAbsolutePath();
+        ChromeOptions options = new ChromeOptions();
 
-        driver.get(path.toUri().toString());
+        driver = new RemoteWebDriver(
+                URI.create("http://localhost:4444").toURL(),
+                options
+        );
+
+        driver.get(
+                "http://host.docker.internal:8080/search.html"
+        );
     }
 
-    @When("사용자가 {string}을 검색한다")
+    @When("사용자가 검색어 {string}을 입력한다")
     public void search(String keyword) {
 
         WebElement searchInput =
@@ -72,13 +71,11 @@ public class SearchSteps {
 
     @After
     public void tearDown() {
+
         System.out.println(
-
-                "END | " +
-
-                        Thread.currentThread().getName()
-
+                "END | " + Thread.currentThread().getName()
         );
+
         if (driver != null) {
             driver.quit();
         }
