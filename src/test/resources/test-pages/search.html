@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>검색 페이지</title>
+</head>
+<body>
+
+<h1>QA Automation Search</h1>
+
+<input id="searchInput" type="text" placeholder="검색어 입력">
+<button id="searchButton" onclick="search()">검색</button>
+
+<div id="result"></div>
+
+<script>
+    function search() {
+        const keyword = document.getElementById("searchInput").value;
+
+        document.getElementById("result").innerText =
+            keyword + " 검색 결과";
+
+        document.title =
+            keyword + " - 검색 결과";
+    }
+</script>
+
+</body>
+</html>
