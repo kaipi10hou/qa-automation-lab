@@ -1,0 +1,194 @@
+# QA Automation Lab
+
+로컬에서 시작한 UI 테스트를 **BDD 시나리오 병렬 실행**, **Docker 기반 원격 브라우저 실행**, **환경 설정 분리**로 단계적으로 확장한 QA 자동화 학습 프로젝트입니다.
+
+단순히 테스트를 통과시키는 데서 끝내지 않고, 테스트 시나리오의 재사용성, 실행 시간 단축을 위한 병렬화, 브라우저 실행 환경의 일관성을 차례로 고민하고 적용했습니다.
+
+## 프로젝트 목표
+
+- Gherkin으로 비개발자도 읽을 수 있는 테스트 시나리오 작성
+- Cucumber Step Definition과 Selenium을 연결해 실제 브라우저 동작 검증
+- JUnit Platform에서 여러 Cucumber 시나리오 병렬 실행
+- Docker Selenium과 `RemoteWebDriver`를 활용해 테스트 코드와 브라우저 환경 분리
+- 실행 환경 설정을 테스트 로직과 분리해 로컬·Docker·CI 전환 기반 마련
+
+## 기술 스택
+
+| 구분 | 기술 | 적용 내용 |
+| --- | --- | --- |
+| Language | Java 25 | 테스트 코드 및 Step Definition 작성 |
+| BDD | Cucumber 7 | Gherkin 시나리오와 테스트 단계 연결 |
+| Test Platform | JUnit Platform 6 | Cucumber 엔진 실행 및 Suite 구성 |
+| Browser Automation | Selenium 4 | 검색 입력, 클릭, 결과와 문서 제목 검증 |
+| Build | Maven | 의존성 및 테스트 실행 관리 |
+| Test Environment | Docker Selenium | Chrome 브라우저를 컨테이너 환경에서 원격 실행 |
+
+## 학습 및 개선 과정
+
+### 1. 로컬 HTML로 첫 Cucumber 테스트 구현
+
+`f5b816c` · `learn: create first Cucumber test with local HTML`
+
+- 외부 서비스 상태에 영향을 받지 않는 검색 테스트용 HTML 페이지 제작
+- Given–When–Then 형식으로 사용자 행동과 기대 결과 정의
+- Cucumber Runner, Step Definition, Selenium WebDriver 연결
+- 검색 결과 페이지의 제목을 assertion으로 검증
+- `@After` Hook에서 브라우저를 종료해 테스트 간 자원 정리
+
+이 단계에서 **Feature → Step Definition → 브라우저 조작 → 검증**으로 이어지는 BDD UI 테스트의 기본 실행 흐름을 구축했습니다.
+
+### 2. Cucumber 시나리오 병렬 실행
+
+`a5c1a28` · `learn: enable parallel execution for Cucumber scenarios`
+
+- 하나였던 검색 시나리오를 Selenium, Cucumber, JUnit, Maven의 4개 데이터로 확장
+- Step 표현식에 `{string}`을 사용해 하나의 구현을 여러 시나리오에서 재사용
+- 검색 결과 텍스트와 브라우저 제목을 함께 검증해 assertion 범위 강화
+- `junit-platform.properties`에 고정 병렬도 4 설정
+- 실행 로그에 스레드 이름을 출력해 병렬 실행 여부를 관찰
+- 각 시나리오가 독립된 WebDriver 인스턴스를 갖도록 구성해 상태 공유 방지
+
+병렬화 과정에서는 단순히 설정만 켜는 것이 아니라, **테스트 간 격리와 WebDriver 생명주기 관리가 병렬 실행의 전제**임을 확인했습니다.
+
+### 3. Docker Selenium으로 브라우저 실행 환경 분리
+
+`5f6b04c` · `learn: run cucumber scenarios in parallel with docker selenium`
+
+- 로컬 `ChromeDriver`를 Selenium 서버의 `RemoteWebDriver`로 전환
+- 테스트 코드는 `localhost:4444`의 Selenium 서버에 브라우저 세션 요청
+- Docker 컨테이너의 Chrome은 `host.docker.internal:8080`을 통해 호스트의 테스트 페이지에 접근
+- 시나리오별 원격 브라우저 세션 생성 및 종료 유지
+
+이를 통해 개발 PC의 브라우저 드라이버에 직접 의존하던 구조를 분리하고, **재현 가능한 브라우저 실행 환경으로 확장하는 원리**를 학습했습니다.
+
+### 4. 테스트 환경 설정 분리
+
+- `test.properties`로 Selenium 주소, 테스트 대상 주소, 브라우저 설정 이동
+- `TestConfig`가 클래스패스의 설정 파일을 한 번 로드하고 필수값 검증
+- Step Definition에 하드코딩돼 있던 `localhost:4444`, `host.docker.internal:8080` 제거
+- Maven 실행 시 `-Dselenium.url`, `-Dbase.url`, `-Dbrowser`로 환경별 값 재정의 가능
+- 기본값 로드와 시스템 프로퍼티 우선순위를 단위 테스트로 검증
+
+테스트 행동을 수정하지 않고 실행 환경만 교체할 수 있게 하여, **환경 정보와 테스트 로직의 책임을 분리**했습니다.
+
+## 실행 구조
+
+```mermaid
+flowchart LR
+    A[Maven Test] --> B[JUnit Platform]
+    B --> C[Cucumber Scenarios]
+    C -->|4개 병렬 실행| D[Step Definitions]
+    G[test.properties] --> H[TestConfig]
+    H --> D
+    D -->|RemoteWebDriver| E[Docker Selenium]
+    E -->|Chrome 접속\nhost.docker.internal:8080| F[Local Search Page]
+```
+
+각 시나리오는 별도의 브라우저 세션을 사용하며, 실행이 끝나면 `@After` Hook이 해당 세션을 종료합니다.
+
+## 테스트 시나리오
+
+```gherkin
+Scenario: Selenium 검색
+  Given 사용자가 검색 페이지에 접속한다
+  When 사용자가 검색어 "Selenium"을 입력한다
+  Then "Selenium" 검색 결과가 표시된다
+```
+
+동일한 Step Definition을 재사용해 총 4개의 검색어를 검증합니다.
+
+- Selenium
+- Cucumber
+- JUnit
+- Maven
+
+각 시나리오에서는 다음 두 결과를 확인합니다.
+
+1. 화면의 검색 결과가 `{검색어} 검색 결과`인지
+2. 브라우저 제목이 `{검색어} - 검색 결과`인지
+
+## 실행 방법
+
+### 사전 준비
+
+- Java 25
+- Maven
+- Docker
+
+### 1. Selenium Chrome 컨테이너 실행
+
+병렬도 4에 맞춰 최대 세션 수를 지정합니다.
+
+```bash
+docker run --rm \
+  --name selenium-chrome \
+  -p 4444:4444 \
+  --shm-size="2g" \
+  -e SE_NODE_MAX_SESSIONS=4 \
+  -e SE_NODE_OVERRIDE_MAX_SESSIONS=true \
+  selenium/standalone-chrome
+```
+
+### 2. 테스트 페이지 서버 실행
+
+프로젝트 루트에서 별도 터미널을 열어 실행합니다.
+
+```bash
+python3 -m http.server 8080 \
+  --directory src/test/resources/test-pages
+```
+
+### 3. 테스트 실행
+
+```bash
+mvn test
+```
+
+실행 로그의 `START`, `END`, 스레드 이름으로 각 시나리오의 병렬 실행을 확인할 수 있습니다.
+
+다른 환경에서는 소스 코드를 수정하지 않고 실행 시 설정을 덮어쓸 수 있습니다.
+
+```bash
+mvn test \
+  -Dselenium.url=http://selenium-grid:4444 \
+  -Dbase.url=http://test-app:8080
+```
+
+## 프로젝트 구조
+
+```text
+qa-automation-lab/
+├── pom.xml
+└── src/test/
+    ├── java/com/qaautomation/
+    │   ├── config/
+    │   │   ├── TestConfig.java
+    │   │   └── TestConfigTest.java
+    │   ├── runner/RunCucumberTest.java
+    │   └── steps/SearchSteps.java
+    └── resources/
+        ├── config/test.properties
+        ├── features/search.feature
+        ├── junit-platform.properties
+        └── test-pages/search.html
+```
+
+## 이 프로젝트에서 익힌 점
+
+- 요구사항을 Gherkin 시나리오로 표현하고 Java 코드와 연결하는 방법
+- 반복되는 테스트 단계를 파라미터화해 재사용성을 높이는 방법
+- 화면 결과와 브라우저 상태를 함께 검증해 테스트 신뢰도를 높이는 방법
+- 병렬 테스트에서 공유 상태를 피하고 시나리오별 자원을 독립적으로 관리하는 방법
+- 로컬 WebDriver와 RemoteWebDriver의 차이 및 Selenium 원격 세션 생성 흐름
+- 호스트와 Docker 컨테이너 사이의 네트워크 경로를 구성하는 방법
+- 설정 파일과 시스템 프로퍼티 우선순위를 이용해 환경별 실행값을 관리하는 방법
+- 작은 단위의 커밋으로 자동화 구조의 변화를 기록하는 방법
+
+## 다음 개선 계획
+
+- DriverManager로 브라우저 생성·종료 정책 중앙화
+- Docker Compose로 Selenium과 테스트 페이지 실행 절차 통합
+- Page Object Model을 적용해 UI 탐색 로직과 테스트 의도 분리
+- 실패 시 스크린샷과 실행 로그를 자동으로 수집하는 Hook 추가
+- 태그 기반 테스트 분류와 선택 실행 지원
+- CI 파이프라인에서 병렬 UI 테스트 자동 실행 및 결과 리포트 보관

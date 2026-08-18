@@ -1,10 +1,10 @@
 package com.qaautomation.steps;
 
+import com.qaautomation.config.TestConfig;
 import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
@@ -27,16 +27,14 @@ public class SearchSteps {
                 "START | " + Thread.currentThread().getName()
         );
 
-        ChromeOptions options = new ChromeOptions();
+        ChromeOptions options = createChromeOptions();
 
         driver = new RemoteWebDriver(
-                URI.create("http://localhost:4444").toURL(),
+                URI.create(TestConfig.getSeleniumUrl()).toURL(),
                 options
         );
 
-        driver.get(
-                "http://host.docker.internal:8080/search.html"
-        );
+        driver.get(searchPageUrl());
     }
 
     @When("사용자가 검색어 {string}을 입력한다")
@@ -79,5 +77,28 @@ public class SearchSteps {
         if (driver != null) {
             driver.quit();
         }
+    }
+
+    private ChromeOptions createChromeOptions() {
+        String browser = TestConfig.getBrowser();
+
+        if (!"chrome".equalsIgnoreCase(browser)) {
+            throw new IllegalArgumentException(
+                    "지원하지 않는 브라우저입니다: " + browser
+            );
+        }
+
+        return new ChromeOptions();
+    }
+
+    private String searchPageUrl() {
+        String baseUrl = TestConfig.getBaseUrl();
+        String normalizedBaseUrl = baseUrl.endsWith("/")
+                ? baseUrl
+                : baseUrl + "/";
+
+        return URI.create(normalizedBaseUrl)
+                .resolve("search.html")
+                .toString();
     }
 }
