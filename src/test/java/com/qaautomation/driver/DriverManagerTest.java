@@ -7,6 +7,7 @@ import java.lang.reflect.Proxy;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -17,6 +18,7 @@ class DriverManagerTest {
     void throwsWhenDriverIsRequestedBeforeCreation() {
         DriverManager driverManager = new DriverManager();
 
+        assertFalse(driverManager.hasDriver());
         assertThrows(
                 IllegalStateException.class,
                 driverManager::getDriver
@@ -28,6 +30,7 @@ class DriverManagerTest {
         WebDriver fakeDriver = fakeDriver(new AtomicBoolean(false));
         DriverManager driverManager = new DriverManager(fakeDriver);
 
+        assertTrue(driverManager.hasDriver());
         assertThrows(
                 IllegalStateException.class,
                 driverManager::createDriver
@@ -40,11 +43,13 @@ class DriverManagerTest {
         WebDriver fakeDriver = fakeDriver(quitCalled);
         DriverManager driverManager = new DriverManager(fakeDriver);
 
+        assertTrue(driverManager.hasDriver());
         assertSame(fakeDriver, driverManager.getDriver());
 
         driverManager.quitDriver();
 
         assertTrue(quitCalled.get());
+        assertFalse(driverManager.hasDriver());
         assertThrows(
                 IllegalStateException.class,
                 driverManager::getDriver

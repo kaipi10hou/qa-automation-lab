@@ -45,6 +45,10 @@ public class DriverManager {
         return driver;
     }
 
+    public boolean hasDriver() {
+        return driver != null;
+    }
+
     public void quitDriver() {
         if (driver == null) {
             return;

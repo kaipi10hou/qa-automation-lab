@@ -1,6 +1,6 @@
 # QA Automation Lab
 
-로컬에서 시작한 UI 테스트를 **BDD 시나리오 병렬 실행**, **Docker 기반 원격 브라우저 실행**, **설정·Driver·화면·공통 준비/정리 책임 분리**로 단계적으로 확장한 QA 자동화 학습 프로젝트입니다.
+로컬에서 시작한 UI 테스트를 **BDD 시나리오 병렬 실행**, **Docker 기반 원격 브라우저 실행**, **책임 분리**, **실패 증적과 결과 리포트**로 단계적으로 확장한 QA 자동화 학습 프로젝트입니다.
 
 단순히 테스트를 통과시키는 데서 끝내지 않고, 테스트 시나리오의 재사용성, 실행 시간 단축을 위한 병렬화, 브라우저 실행 환경의 일관성을 차례로 고민하고 적용했습니다.
 
@@ -14,6 +14,7 @@
 - 시나리오별 WebDriver 생성·조회·종료 정책을 한곳에서 관리
 - Page Object Model로 테스트 의도와 UI 구현 세부사항 분리
 - Cucumber Hooks로 모든 시나리오의 공통 준비·정리 자동화
+- 실패 Screenshot과 HTML·JSON Report로 테스트 결과 추적
 
 ## 기술 스택
 
@@ -25,6 +26,7 @@
 | Browser Automation | Selenium 4 | 검색 입력, 클릭, 결과와 문서 제목 검증 |
 | Build | Maven | 의존성 및 테스트 실행 관리 |
 | Test Environment | Docker Selenium | Chrome 브라우저를 컨테이너 환경에서 원격 실행 |
+| Reporting | Cucumber HTML·JSON | 실행 결과와 실패 Screenshot 확인 |
 
 ## 학습 및 개선 과정
 
@@ -103,6 +105,8 @@ UI의 ID나 조작 방식이 바뀌면 Page Object만 수정하도록 변경해,
 
 ### 7. Cucumber Hooks로 공통 준비·정리 분리
 
+`516cf0e` · `learn: manage scenario lifecycle with cucumber hooks`
+
 - `@Before`에서 시나리오별 WebDriver를 자동 생성
 - `@After`에서 성공·실패 여부와 관계없이 WebDriver 종료
 - 시나리오명, 실행 스레드, 최종 상태를 공통 로그로 출력
@@ -112,6 +116,18 @@ UI의 ID나 조작 방식이 바뀌면 Page Object만 수정하도록 변경해,
 - 기존 4개 시나리오를 병렬 실행해 Driver 격리와 Hook 실행 순서 검증
 
 모든 시나리오에 반복되는 환경 준비와 자원 정리를 Hook으로 옮겨, **Step Definition은 테스트 행동과 검증에만 집중**하도록 개선했습니다.
+
+### 8. 실패 Screenshot 및 Cucumber Report 구축
+
+- 실패한 시나리오에서만 브라우저 Screenshot을 PNG 파일로 저장
+- Screenshot을 Cucumber Scenario에 첨부해 HTML Report에서도 확인 가능
+- 시나리오명, 밀리초 시각, UUID를 조합해 병렬 실행 중 파일명 충돌 방지
+- Screenshot 처리 중 문제가 생겨도 `finally`에서 WebDriver가 항상 종료되도록 구성
+- 실행마다 Cucumber HTML·JSON Report 자동 생성
+- Screenshot 저장과 미지원 Driver 예외 처리를 단위 테스트로 검증
+- 임시 실패 시나리오를 실행해 PNG 저장, Report 첨부, 실패 후 Driver 종료까지 확인
+
+CI처럼 브라우저를 직접 볼 수 없는 환경에서도 실패 당시 화면과 Step 오류를 함께 확인할 수 있어, **테스트 실패 원인을 추적할 수 있는 증적 체계**를 마련했습니다.
 
 ## 실행 구조
 
@@ -124,6 +140,8 @@ flowchart LR
     K --> D[Step Definitions]
     D --> J[SearchPage]
     D --> L[TestHooks @After]
+    L -->|실패 시| M[ScreenshotUtil]
+    M --> N[PNG + Report 첨부]
     L -->|Driver 종료| I
     G[test.properties] --> H[TestConfig]
     H --> I[DriverManager]
@@ -203,6 +221,18 @@ mvn test \
   -Dbase.url=http://test-app:8080
 ```
 
+### 실행 결과 확인
+
+```text
+target/
+├── screenshots/                    # 실패 시나리오의 PNG
+└── cucumber-reports/
+    ├── cucumber.html               # 사람이 확인하는 실행 결과
+    └── cucumber.json               # CI·외부 도구 연동용 데이터
+```
+
+Screenshot 파일은 시나리오명과 고유 식별자를 포함하므로 병렬 실행에서도 서로 덮어쓰지 않습니다.
+
 ## 프로젝트 구조
 
 ```text
@@ -221,7 +251,10 @@ qa-automation-lab/
     │   ├── pages/
     │   │   └── SearchPage.java
     │   ├── runner/RunCucumberTest.java
-    │   └── steps/SearchSteps.java
+    │   ├── steps/SearchSteps.java
+    │   └── utils/
+    │       ├── ScreenshotUtil.java
+    │       └── ScreenshotUtilTest.java
     └── resources/
         ├── config/test.properties
         ├── features/search.feature
@@ -242,11 +275,12 @@ qa-automation-lab/
 - PicoContainer 생성자 주입으로 Cucumber 객체 사이의 의존성을 연결하는 방법
 - Page Object로 Locator와 UI 조작을 캡슐화해 변경 영향을 줄이는 방법
 - Cucumber Hooks로 공통 준비·정리를 모든 시나리오에 일관되게 적용하는 방법
+- 실패 Screenshot을 파일과 Report에 남기고 병렬 실행 증적을 분리하는 방법
+- Cucumber HTML·JSON Report로 실행 결과를 사람이 읽는 형태와 기계가 처리하는 형태로 관리하는 방법
 - 작은 단위의 커밋으로 자동화 구조의 변화를 기록하는 방법
 
 ## 다음 개선 계획
 
-- 실패 시 스크린샷과 실행 로그를 자동으로 수집하는 Hook 추가
 - Docker Compose로 Selenium과 테스트 페이지 실행 절차 통합
 - 태그 기반 테스트 분류와 선택 실행 지원
 - CI 파이프라인에서 병렬 UI 테스트 자동 실행 및 결과 리포트 보관
