@@ -18,7 +18,8 @@ import static io.cucumber.junit.platform.engine.Constants.PLUGIN_PROPERTY_NAME;
 @ConfigurationParameter(
         key = PLUGIN_PROPERTY_NAME,
         value = "pretty,html:target/cucumber-reports/cucumber.html,"
-                + "json:target/cucumber-reports/cucumber.json"
+                + "json:target/cucumber-reports/cucumber.json,"
+                + "com.qaautomation.ax.FailureCapturePlugin"
 )
 public class RunCucumberTest {
 }

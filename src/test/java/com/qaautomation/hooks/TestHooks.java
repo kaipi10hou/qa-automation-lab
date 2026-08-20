@@ -1,5 +1,9 @@
 package com.qaautomation.hooks;
 
+import com.qaautomation.ax.FailureAnalysisService;
+import com.qaautomation.ax.FailureContext;
+import com.qaautomation.ax.FailureEventStore;
+import com.qaautomation.ax.FailureEventStore.FailureStep;
 import com.qaautomation.driver.DriverManager;
 import com.qaautomation.utils.ScreenshotUtil;
 import com.qaautomation.utils.ScreenshotUtil.CapturedScreenshot;
@@ -8,18 +12,23 @@ import io.cucumber.java.Before;
 import io.cucumber.java.Scenario;
 
 import java.net.MalformedURLException;
+import java.nio.file.Path;
+import java.util.Optional;
 
 public final class TestHooks {
 
     private final DriverManager driverManager;
     private final ScreenshotUtil screenshotUtil;
+    private final FailureAnalysisService failureAnalysisService;
 
     public TestHooks(
             DriverManager driverManager,
-            ScreenshotUtil screenshotUtil
+            ScreenshotUtil screenshotUtil,
+            FailureAnalysisService failureAnalysisService
     ) {
         this.driverManager = driverManager;
         this.screenshotUtil = screenshotUtil;
+        this.failureAnalysisService = failureAnalysisService;
     }
 
     @Before
@@ -36,8 +45,12 @@ public final class TestHooks {
 
     @After
     public void tearDown(Scenario scenario) {
+        FailureContext failureContext = null;
+
         try {
-            captureFailureScreenshot(scenario);
+            if (scenario.isFailed()) {
+                failureContext = collectFailureContext(scenario);
+            }
         } finally {
             try {
                 driverManager.quitDriver();
@@ -52,11 +65,35 @@ public final class TestHooks {
                 );
             }
         }
+
+        if (failureContext != null) {
+            createFailureAnalysisReport(scenario, failureContext);
+        }
     }
 
-    private void captureFailureScreenshot(Scenario scenario) {
-        if (!scenario.isFailed() || !driverManager.hasDriver()) {
-            return;
+    private FailureContext collectFailureContext(Scenario scenario) {
+        Optional<Path> screenshotPath = captureFailureScreenshot(scenario);
+        String dom = captureDom(scenario);
+        FailureStep failureStep = FailureEventStore
+                .take(scenario.getId())
+                .orElse(FailureStep.unknown());
+
+        return new FailureContext(
+                scenario.getName(),
+                scenario.getStatus().name(),
+                failureStep.step(),
+                failureStep.exceptionType(),
+                failureStep.message(),
+                failureStep.stackTrace(),
+                screenshotPath.map(Path::toString).orElse("수집 실패"),
+                dom
+        );
+    }
+
+    private Optional<Path> captureFailureScreenshot(Scenario scenario) {
+        if (!driverManager.hasDriver()) {
+            scenario.log("Screenshot capture skipped: WebDriver 없음");
+            return Optional.empty();
         }
 
         try {
@@ -71,9 +108,43 @@ public final class TestHooks {
                     screenshot.fileName()
             );
             scenario.log("Screenshot saved: " + screenshot.path());
+            return Optional.of(screenshot.path());
         } catch (RuntimeException exception) {
             scenario.log(
                     "Screenshot capture failed: " + exception.getMessage()
+            );
+            return Optional.empty();
+        }
+    }
+
+    private String captureDom(Scenario scenario) {
+        if (!driverManager.hasDriver()) {
+            return "DOM 수집 생략: WebDriver 없음";
+        }
+
+        try {
+            return FailureContext.limit(
+                    driverManager.getDriver().getPageSource(),
+                    FailureContext.MAX_DOM_LENGTH
+            );
+        } catch (RuntimeException exception) {
+            scenario.log("DOM capture failed: " + exception.getMessage());
+            return "DOM 수집 실패: " + exception.getMessage();
+        }
+    }
+
+    private void createFailureAnalysisReport(
+            Scenario scenario,
+            FailureContext failureContext
+    ) {
+        try {
+            Path report = failureAnalysisService.analyzeAndWrite(
+                    failureContext
+            );
+            scenario.log("AI failure analysis: " + report);
+        } catch (RuntimeException exception) {
+            scenario.log(
+                    "AI failure analysis failed: " + exception.getMessage()
             );
         }
     }
